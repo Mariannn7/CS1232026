@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LAB10_HELLO
+	bool "lab10-hello"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Minimal out-of-tree Linux kernel module for LAB10. It is
+	  built against the kernel of this very image and loaded at
+	  boot from /etc/modules-load.d.
+
+comment "lab10-hello needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL
