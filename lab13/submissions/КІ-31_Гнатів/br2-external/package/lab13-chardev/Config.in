@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LAB13_CHARDEV
+	bool "lab13-chardev"
+	depends on BR2_LINUX_KERNEL
+	help
+	  LAB13 character device driver: lab13_ring creates
+	  /dev/lab13-N ring buffers with blocking read/write, poll
+	  and ioctl; lab13ctl exercises them from user space.
+
+comment "lab13-chardev needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

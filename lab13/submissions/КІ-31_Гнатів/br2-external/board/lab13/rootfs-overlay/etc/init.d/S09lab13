@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# Налаштування для ЛР 13:
+#   tracefs (/sys/kernel/tracing) — щоб бачити шлях системного виклику
+#           до функцій драйвера (function_graph).
+#
+
+case "$1" in
+	start)
+		grep -q ' /sys/kernel/tracing ' /proc/mounts ||
+			mount -t tracefs nodev /sys/kernel/tracing
+		;;
+	stop|restart|reload)
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac
+
+exit 0
+
+# check-package Ignore missing DAEMON Variables
