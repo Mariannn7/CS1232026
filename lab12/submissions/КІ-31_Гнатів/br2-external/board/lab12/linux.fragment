@@ -1,0 +1,23 @@
+# Фрагмент конфігурації ядра ЛР 12: накладається поверх
+# board/qemu/x86_64/linux.config (BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES).
+
+# Те саме, що в ЛР 11, але версія -lab12: модулі ЛР 11 цьому ядру чужі.
+CONFIG_LOCALVERSION="-lab12"
+# CONFIG_LOCALVERSION_AUTO is not set
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+CONFIG_PRINTK_TIME=y
+CONFIG_DYNAMIC_DEBUG=y
+# tracefs: події планувальника й черг робіт (sched_switch, workqueue_*).
+CONFIG_FTRACE=y
+CONFIG_ENABLE_DEFAULT_TRACERS=y
+
+# TODO 1. Допишіть рядки CONFIG_...=y, щоб ядро вміло:
+#   - доводити, що порядок захоплення блокувань не може дати
+#     взаємоблокування (lockdep);
+#   - вести статистику блокувань у /proc/lock_stat;
+#   - помічати сон там, де спати не можна (під спін-блокуванням);
+#   - помічати задачі, що надто довго висять у стані D;
+#   - помічати процесор, який надто довго не віддає керування.
+# Назви опцій шукайте в make linux-menuconfig (клавіша /), а залежності —
+# у полі «Depends on» довідки до опції: одна з них сама не з'явиться.

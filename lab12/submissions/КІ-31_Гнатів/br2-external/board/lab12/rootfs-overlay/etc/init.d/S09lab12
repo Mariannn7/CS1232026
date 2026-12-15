@@ -1,0 +1,26 @@
+#!/bin/sh
+#
+# Файлові системи й налаштування для ЛР 12:
+#   tracefs (/sys/kernel/tracing) — події планувальника й черг робіт;
+#   hung_task_timeout_secs = 20  — khungtaskd повідомить про задачу в
+#           стані D за 20–40 с, а не за типові 120.
+#
+
+case "$1" in
+	start)
+		grep -q ' /sys/kernel/tracing ' /proc/mounts ||
+			mount -t tracefs nodev /sys/kernel/tracing
+		[ -w /proc/sys/kernel/hung_task_timeout_secs ] &&
+			echo 20 > /proc/sys/kernel/hung_task_timeout_secs
+		;;
+	stop|restart|reload)
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac
+
+exit 0
+
+# check-package Ignore missing DAEMON Variables

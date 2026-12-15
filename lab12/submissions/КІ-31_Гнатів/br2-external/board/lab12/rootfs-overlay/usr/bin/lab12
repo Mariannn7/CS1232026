@@ -1,0 +1,8 @@
+#!/bin/sh
+# Запустити експеримент модуля lab12_sync і надрукувати результат:
+#   lab12 count РЕЖИМ ПОТОКИ ІТЕРАЦІЇ
+#   lab12 cfg   РЕЖИМ ЧИТАЧІ МС
+[ -w /proc/lab12_sync ] || { echo "lab12: немає /proc/lab12_sync (modprobe lab12_sync)" >&2; exit 1; }
+[ $# -eq 4 ] || { echo "usage: lab12 count|cfg РЕЖИМ N ЧИСЛО" >&2; exit 2; }
+echo "$*" > /proc/lab12_sync || exit 1
+cat /proc/lab12_sync

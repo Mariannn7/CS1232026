@@ -1,0 +1,11 @@
+config BR2_PACKAGE_LAB12_SYNC
+	bool "lab12-sync"
+	depends on BR2_LINUX_KERNEL
+	help
+	  LAB12 kernel modules: lab12_sync runs kernel threads, a
+	  delayed work item and five ways to share data between them;
+	  lab12_deadlock shows lock-order inversion, a real deadlock
+	  and sleeping under a spinlock.
+
+comment "lab12-sync needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL
