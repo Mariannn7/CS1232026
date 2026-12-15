@@ -74,11 +74,11 @@ static noinline void transfer_naive(struct account *from, struct account *to, lo
  */
 static noinline void transfer_ordered(struct account *from, struct account *to, long amount)
 {
-	/*
-	 * TODO 6. Заблокуйте обидва рахунки так, щоб порядок захоплення не
-	 * залежав від напрямку переказу: спершу той, у кого менший id. Потім
-	 * перекажіть amount і розблокуйте у зворотному порядку.
-	 */
+	struct account *first = (from->id < to->id) ? from : to;
+	struct account *second = (from->id < to->id) ? to : from;
+	mutex_lock(&first->lock); mutex_lock(&second->lock);
+	from->balance -= amount; to->balance += amount;
+	mutex_unlock(&second->lock); mutex_unlock(&first->lock);
 }
 
 struct job {

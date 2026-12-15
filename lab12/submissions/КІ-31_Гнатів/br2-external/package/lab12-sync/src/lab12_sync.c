@@ -96,14 +96,12 @@ struct run {
  */
 static int worker_finish(struct run *r)
 {
-	/*
-	 * TODO 2a. Зменшіть r->running на одиницю атомарно; якщо цей потік
-	 * закінчив останнім, повідомте r->done (complete). Потім спіть, доки
-	 * не викличуть kthread_stop(): у циклі, поки !kthread_should_stop(),
-	 * переводьте себе в TASK_INTERRUPTIBLE, ще раз перевіряйте
-	 * kthread_should_stop() і викликайте schedule(). Чому перевірка
-	 * потрібна між set_current_state і schedule — питання для звіту 4.
-	 */
+	if (atomic_dec_and_test(&r->running)) complete(&r->done);
+	while (!kthread_should_stop()) {
+		set_current_state(TASK_INTERRUPTIBLE);
+		if (kthread_should_stop()) { __set_current_state(TASK_RUNNING); break; }
+		schedule();
+	}
 	return 0;
 }
 
@@ -124,24 +122,17 @@ static s64 run_threads(struct run *r, int (*fn)(void *), const char *tag)
 	for (i = 0; i < r->nthreads; i++) {
 		r->arg[i].r = r;
 		r->arg[i].id = i;
-		/*
-		 * TODO 2b (1). Створіть потік: kthread_create(fn, &r->arg[i],
-		 * "lab12/%s%u", tag, i). Якщо повернулася помилка (IS_ERR),
-		 * зупиніть уже створені потоки і поверніть PTR_ERR. Прив'яжіть
-		 * потік до процесора cpu (kthread_bind) і перейдіть до
-		 * наступного онлайн-процесора по колу (cpumask_next,
-		 * cpumask_first).
-		 */
-		r->task[i] = NULL;
+		r->task[i] = kthread_create(fn, &r->arg[i], "lab12/%s%u", tag, i);
+		if (IS_ERR(r->task[i])) { int e = PTR_ERR(r->task[i]); while (i > 0) kthread_stop(r->task[--i]); return e; }
+		kthread_bind(r->task[i], cpu);
+		cpu = cpumask_next(cpu, cpu_online_mask);
+		if (cpu >= nr_cpu_ids) cpu = cpumask_first(cpu_online_mask);
 	}
-
-	/*
-	 * TODO 2b (2). Запам'ятайте t0 = ktime_get_ns(), розбудіть усі потоки
-	 * (wake_up_process), дочекайтеся r->done, запам'ятайте t1. Потім
-	 * зупиніть усі потоки (kthread_stop) і поверніть t1 - t0.
-	 */
-	t0 = t1 = 0;
-	(void)cpu;
+	t0 = ktime_get_ns();
+	for (i = 0; i < r->nthreads; i++) wake_up_process(r->task[i]);
+	wait_for_completion(&r->done);
+	t1 = ktime_get_ns();
+	for (i = 0; i < r->nthreads; i++) kthread_stop(r->task[i]);
 	return t1 - t0;
 }
 
@@ -163,14 +154,10 @@ static __always_inline void count_once(enum mode mode)
 		 * ітерацій в одне додавання, але атомарності не додають. */
 		WRITE_ONCE(plain_counter, READ_ONCE(plain_counter) + 1);
 		break;
-	/*
-	 * TODO 3. Ще чотири способи збільшити лічильник:
-	 *   M_ATOMIC — atomic_counter однією атомарною операцією;
-	 *   M_SPIN   — plain_counter++ під спін-блокуванням count_lock;
-	 *   M_MUTEX  — plain_counter++ під м'ютексом count_mutex;
-	 *   M_PERCPU — копію pcpu_counter поточного процесора (this_cpu_inc).
-	 * Не забудьте суму копій для M_PERCPU у count_total().
-	 */
+	case M_ATOMIC: atomic64_inc(&atomic_counter); break;
+	case M_SPIN: spin_lock(&count_lock); plain_counter++; spin_unlock(&count_lock); break;
+	case M_MUTEX: mutex_lock(&count_mutex); plain_counter++; mutex_unlock(&count_mutex); break;
+	case M_PERCPU: this_cpu_inc(pcpu_counter); break;
 	default:
 		break;
 	}
@@ -201,8 +188,7 @@ static unsigned long count_total(enum mode mode)
 	case M_ATOMIC:
 		return atomic64_read(&atomic_counter);
 	case M_PERCPU:
-		/* TODO 3: сума per_cpu(pcpu_counter, cpu) за всіма процесорами. */
-		(void)cpu;
+		for_each_possible_cpu(cpu) sum += per_cpu(pcpu_counter, cpu);
 		return sum;
 	default:
 		return READ_ONCE(plain_counter);
@@ -288,25 +274,22 @@ static void cfg_writer_fn(struct work_struct *work)
 		fill_inplace(gen);
 		spin_unlock(&cfg_spin);
 		break;
-	/*
-	 * TODO 5. Оновлення ще двома способами:
-	 *   M_RW  — fill_inplace(gen) під блокуванням письменника cfg_rw;
-	 *   M_RCU — нова версія: kmalloc(GFP_KERNEL), заповнити gen і всі
-	 *           v[i]; під м'ютексом cfg_update_lock замінити вказівник
-	 *           rcu_replace_pointer(cfg_rcu, new,
-	 *           lockdep_is_held(&cfg_update_lock)); стару версію віддати
-	 *           kfree_rcu(old, rcu). Чому не kfree(old) — питання 6.
-	 */
-	default:
-		(void)new; (void)old; (void)i;
+	case M_RW: write_lock(&cfg_rw); fill_inplace(gen); write_unlock(&cfg_rw); break;
+	case M_RCU:
+		new = kmalloc(sizeof(*new), GFP_KERNEL);
+		if (!new) break;
+		new->gen = gen;
+		for (i = 0; i < CFG_WORDS; i++) new->v[i] = gen;
+		mutex_lock(&cfg_update_lock);
+		old = rcu_replace_pointer(cfg_rcu, new, lockdep_is_held(&cfg_update_lock));
+		mutex_unlock(&cfg_update_lock);
+		kfree_rcu(old, rcu);
 		break;
+	default: break;
 	}
 	updates = gen;
 
-	/*
-	 * TODO 5. Поки writer_on (читайте через READ_ONCE), поставте цю саму
-	 * роботу в чергу знову з затримкою в один тік (schedule_delayed_work).
-	 */
+	if (READ_ONCE(writer_on)) schedule_delayed_work(&cfg_writer, 1);
 }
 
 /* Прочитати конфігурацію: 0 — узгоджена версія, 1 — розірвана. */
@@ -322,18 +305,10 @@ static __always_inline int read_cfg(enum mode mode)
 		for (i = 0; i < CFG_WORDS; i++)
 			bad |= READ_ONCE(cfg_inplace.v[i]) ^ gen;
 		break;
-	/*
-	 * TODO 4. Те саме читання ще трьома способами:
-	 *   M_SPIN — cfg_inplace під спін-блокуванням cfg_spin;
-	 *   M_RW   — cfg_inplace під блокуванням читача cfg_rw (read_lock);
-	 *   M_RCU  — версію, на яку вказує cfg_rcu: усередині rcu_read_lock()
-	 *            і rcu_read_unlock() отримайте вказівник через
-	 *            rcu_dereference(cfg_rcu) і перевірте слова за ним.
-	 */
-	default:
-		gen = 0;
-		(void)c;
-		break;
+	case M_SPIN: spin_lock(&cfg_spin); gen = cfg_inplace.gen; for (i = 0; i < CFG_WORDS; i++) bad |= cfg_inplace.v[i] ^ gen; spin_unlock(&cfg_spin); break;
+	case M_RW: read_lock(&cfg_rw); gen = cfg_inplace.gen; for (i = 0; i < CFG_WORDS; i++) bad |= cfg_inplace.v[i] ^ gen; read_unlock(&cfg_rw); break;
+	case M_RCU: rcu_read_lock(); c = rcu_dereference(cfg_rcu); gen = c->gen; for (i = 0; i < CFG_WORDS; i++) bad |= c->v[i] ^ gen; rcu_read_unlock(); break;
+	default: gen = 0; break;
 	}
 	return bad != 0;
 }

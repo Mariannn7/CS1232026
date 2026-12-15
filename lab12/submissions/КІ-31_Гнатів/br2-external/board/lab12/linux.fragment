@@ -21,3 +21,10 @@ CONFIG_ENABLE_DEFAULT_TRACERS=y
 #   - помічати процесор, який надто довго не віддає керування.
 # Назви опцій шукайте в make linux-menuconfig (клавіша /), а залежності —
 # у полі «Depends on» довідки до опції: одна з них сама не з'явиться.
+
+CONFIG_DEBUG_KERNEL=y
+CONFIG_PROVE_LOCKING=y
+CONFIG_LOCK_STAT=y
+CONFIG_DEBUG_ATOMIC_SLEEP=y
+CONFIG_DETECT_HUNG_TASK=y
+CONFIG_SOFTLOCKUP_DETECTOR=y
